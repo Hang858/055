@@ -9,6 +9,8 @@
   `myx509` 通过证书 `.1.4` OID 查找，TLS KEX/ServerKeyGen 通过 `KEMTLSKEXAlg` 选择；
 - **C 注册表仍保留**：`BiT` 是签名占位符，`KEM-TEMPLATE` 是 KEM 占位符；
   `PLACEHOLDER-SIG` / `PLACEHOLDER-KEM` 仅用于测试，不是密码学算法；
+- **END-1024 已接入**：NTRU 类研究 KEM，cgo 构建可用，私有 OID
+  `1.3.6.1.4.1.54321.32.1`；参考实现的 `int16_t` 范数溢出已修复为 32 位；
 - KEM 共享秘密已进入 AHS 两阶段密钥调度（见 `docs/AHS两阶段密钥调度-20261120.md`）；
 - 签名路径仍走 `myx509` 的 Dilithium/SLH-DSA 分支，BiT 签名尚未实现。
 
@@ -29,7 +31,11 @@ PLACEHOLDER-SIG  1     0xfe7f  1.3.6.1.4.1.54321.99.1  toy-1        true
 PLACEHOLDER-KEM  2     0x0000  1.3.6.1.4.1.54321.99.2  toy-1        true
 ML-KEM-768       2     0x0000  2.16.840.1.101.3.4.4.2  FIPS 203     true
 ML-KEM-1024      2     0x0000  2.16.840.1.101.3.4.4.3  FIPS 203     true
+END-1024         2     0x0000  1.3.6.1.4.1.54321.32.1   END-1024-257-C  true
 ```
+
+`END-1024` 只在 `CGO_ENABLED=1` 且链接了本目录 C 源时显示为 `true`；
+无 cgo 构建会省略它，其余 ML-KEM/SM2/RSA 流程不变。
 
 ## 目录
 

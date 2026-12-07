@@ -24,27 +24,27 @@ run_delay() {
 n=1
 if [ "$(id -u)" -eq 0 ] && command -v tc >/dev/null 2>&1; then
     capture_start tls-2-7-classic "$SERVER_PORT_BENCH"
-    for d in 0 2 25 100; do run_delay "$n" "$d" X25519; n=$((n+1)); done
+    for d in 0 2 25 100; do run_delay "$n" "$d" "$CLASSIC_KEX"; n=$((n+1)); done
     clear_netem
     capture_stop
-    run_sh "$n" "清除 netem 并解析抓包" "bash tools/tshark_check.sh '$CASE_DIR/captures/tls-2-7-classic.pcap' $SERVER_PORT_BENCH --expect X25519"
+    run_sh "$n" "清除 netem 并解析抓包" "bash tools/tshark_check.sh '$CASE_DIR/captures/tls-2-7-classic.pcap' $SERVER_PORT_BENCH --expect $CLASSIC_KEX"
     n=$((n+1))
 else
     skip_step "$n" "netem 时延注入（四档）" "需要 root 且安装 iproute2；当前用户无法注入时延"
     n=$((n+1))
     capture_start tls-2-7-classic "$SERVER_PORT_BENCH"
-    run_sh "$n" "无时延基线（${NETEM_N} 次连接）" ".build/tlsbench -mode client -addr $SERVER_HOST:$SERVER_PORT_BENCH -kex X25519 -n ${NETEM_N} -c ${NETEM_C}"
+    run_sh "$n" "无时延基线（${NETEM_N} 次连接）" ".build/tlsbench -mode client -addr $SERVER_HOST:$SERVER_PORT_BENCH -kex $CLASSIC_KEX -n ${NETEM_N} -c ${NETEM_C}"
     expect_text "$n" "全部成功" "成功 ${NETEM_N} / 失败 0"
     expect_text "$n" "输出平均耗时" "平均="
     n=$((n+1))
     capture_stop
-    run_sh "$n" "解析抓包" "bash tools/tshark_check.sh '$CASE_DIR/captures/tls-2-7-classic.pcap' $SERVER_PORT_BENCH --expect X25519"
+    run_sh "$n" "解析抓包" "bash tools/tshark_check.sh '$CASE_DIR/captures/tls-2-7-classic.pcap' $SERVER_PORT_BENCH --expect $CLASSIC_KEX"
     n=$((n+1))
 fi
 
 # ---------------- 2. 四方案 × 四档时延 ----------------
 if [ "${NETEM_FULL:-0}" = 1 ] && [ "$(id -u)" -eq 0 ] && command -v tc >/dev/null 2>&1; then
-    for cfg in "HybridKEX:X25519Kyber768Draft00" "HRR:DummyKex,X25519" "Our:SM2Kyber512Draft00"; do
+    for cfg in "HybridKEX:$HYBRID_KEX" "HRR:$HRR_KEX" "Our:$OUR_KEX"; do
         name=${cfg%%:*}; kex=${cfg##*:}
         for d in 0 2 25 100; do run_delay "$n" "$d" "$kex"; n=$((n+1)); done
         clear_netem

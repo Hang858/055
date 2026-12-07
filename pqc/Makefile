@@ -2,7 +2,8 @@ CC      ?= cc
 AR      ?= ar
 CFLAGS  ?= -O2 -fPIC -std=c11 -Wall -Wextra -Iinclude
 GOCACHE ?= $(CURDIR)/.gocache
-SRC     := pq_registry.c pq_placeholder.c pq_bit_placeholder.c
+SRC     := pq_registry.c pq_placeholder.c pq_bit_placeholder.c end1024.c \
+           big_integer.c code.c fips202.c fixed_point.c kem.c keygen.c module_p.c mq_ntt.c ntru.c pke.c poly.c randombytes.c
 OBJ     := $(SRC:.c=.o)
 LIB     := lib/libpqalg.a
 

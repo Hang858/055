@@ -262,3 +262,33 @@ export LIGHTLATTICE_LIBDIR=$PWD/lib
 ```
 
 详见 `docs/light-lattice集成-20261122.md`。
+
+## pure-kem-auth.patch
+
+对应 2026-12-04 的纯 KEM 认证修改：
+
+- `server_auth=KEM` 时服务端不再构造/发送 `CertificateVerify`；
+- 客户端收到 KEM 服务端证书后直接做 KEM 封装，不再读取/校验
+  服务端 `CertificateVerify`；
+- `client_auth=KEM` 时客户端不再构造/发送 `CertificateVerify`，服务端
+  读完客户端证书后直接向证书 KEM 公钥封装；
+- 混合模式按侧处理：`Sig-KEM` 只在客户端签名侧保留 `CertificateVerify`，
+  `KEM-Sig` 只在服务端签名侧保留；
+- KEM 认证侧仍保留 `Certificate` 消息和证书链验签；CA 对 KEM 公钥的签名
+  仍然是身份绑定的一部分；
+- KEM 认证侧可只提供证书链、不提供叶证书签名私钥：服务端 `pickCertificate`
+  在 server_auth=KEM 时跳过签名算法选择，客户端在 client_auth=KEM 时直接
+  使用配置中的 KEM 证书。测试程序用 `KEMTLS_CERT_NO_KEY=1` 验证了这一点。
+
+应用顺序：在 `light-lattice-integration.patch` 之后追加：
+
+```bash
+patch -p1 < pure-kem-auth.patch
+```
+
+边界：该补丁移除 KEM 认证侧的 `CertificateVerify`，并允许 KEM 侧不加载
+叶证书签名私钥；但当前测试证书仍是带 KEM 私有扩展的混合证书，SPKI 为
+RSA。TLS 的 KEM 公钥提取仍依赖 `.1.0` 私有扩展，尚未接入纯 END SPKI
+证书，证书载体完全去掉 RSA 仍需单独实现。KEM 证书链的 CA 签名仍按现有
+`myx509` 逻辑验证。该改动改变了 KEM 模式的握手消息序列，不能与未应用
+本补丁的旧 KEM 客户端/服务端互操作。

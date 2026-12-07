@@ -6,6 +6,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
@@ -20,6 +21,19 @@ import (
 	"strings"
 	"time"
 )
+
+const (
+	ekmLabel  = "my_app_key"
+	ekmLength = 32
+)
+
+// nil context；TLS 1.3 ExportKeyingMaterial 仍会绑定当前连接。
+var ekmContext []byte
+
+func ekmDigest(key []byte) string {
+	sum := sha256.Sum256(key)
+	return hex.EncodeToString(sum[:])
+}
 
 // 错误类型定义
 var (
@@ -282,9 +296,16 @@ func main() {
 	if resp.TLS == nil {
 		die("No TLS connection\n")
 	}
-	keyMaterial, err := resp.TLS.ExportKeyingMaterial("my_app_key", nil, 32)
+	keyMaterial, err := resp.TLS.ExportKeyingMaterial(ekmLabel, ekmContext, ekmLength)
 	if err != nil {
 		die("Key export failed: %v\n", err)
+	}
+	clientDigest := ekmDigest(keyMaterial)
+	serverDigest := resp.Header.Get("X-EKM-SHA256")
+	fmt.Printf("EKM label=%q context=<nil> length=%d sha256=%s\n", ekmLabel, len(keyMaterial), clientDigest)
+	fmt.Printf("EKM server_sha256=%s match=%v\n", serverDigest, serverDigest == clientDigest)
+	if serverDigest == "" || serverDigest != clientDigest {
+		die("EKM digest mismatch: client=%s server=%s\n", clientDigest, serverDigest)
 	}
 
 	// 加密要发送的数据：-msg-hex 优先（用于二进制数据）

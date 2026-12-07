@@ -16,6 +16,7 @@ extern const pq_alg polarlac256;
 extern const pq_alg polarlac512;
 extern const pq_alg polarlac_light;
 extern const pq_alg polarlac_512star;
+extern const pq_alg pq_end1024;
 
 static const pq_alg *const pq_builtin[] = {
     &pq_bit,
@@ -30,6 +31,7 @@ static const pq_alg *const pq_builtin[] = {
     &polarlac512,
     &polarlac_light,
     &polarlac_512star,
+    &pq_end1024,
 };
 
 #define PQ_BUILTIN_COUNT (sizeof(pq_builtin) / sizeof(pq_builtin[0]))

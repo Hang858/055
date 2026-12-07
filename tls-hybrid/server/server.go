@@ -4,7 +4,9 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"flag"
 	"fmt"
 	"io"
@@ -13,6 +15,19 @@ import (
 	"os"
 	"strings"
 )
+
+const (
+	ekmLabel  = "my_app_key"
+	ekmLength = 32
+)
+
+// nil context；TLS 1.3 ExportKeyingMaterial 仍会绑定当前连接。
+var ekmContext []byte
+
+func ekmDigest(key []byte) string {
+	sum := sha256.Sum256(key)
+	return hex.EncodeToString(sum[:])
+}
 
 func encrypt(key []byte, plaintext []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
@@ -53,12 +68,18 @@ func handler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 导出32字节密钥材料
-	keyMaterial, err := r.TLS.ExportKeyingMaterial("my_app_key", nil, 32)
+	// 导出32字节密钥材料，并把参数和摘要作为本次会话的可核验证据。
+	keyMaterial, err := r.TLS.ExportKeyingMaterial(ekmLabel, ekmContext, ekmLength)
 	if err != nil {
 		http.Error(w, "Failed to export key material", http.StatusInternalServerError)
 		return
 	}
+	digest := ekmDigest(keyMaterial)
+	w.Header().Set("X-EKM-Label", ekmLabel)
+	w.Header().Set("X-EKM-Context", "nil")
+	w.Header().Set("X-EKM-Length", "32")
+	w.Header().Set("X-EKM-SHA256", digest)
+	log.Printf("EKM server label=%q context=<nil> length=%d sha256=%s", ekmLabel, len(keyMaterial), digest)
 
 	if r.Method == http.MethodPost {
 		// 读取加密的请求体

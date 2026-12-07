@@ -73,7 +73,11 @@ sudo bash "tls-test-scripts/TLS-1-1 格类128比特抗量子算法混合密钥�
 | `RUN_SERVER_SIDE` | `1` | `1`=SSH 执行服务端侧两条；`0`=跳过；`local`=本机执行 |
 | `SERVER_SSH` | `xgs-server` | 已配置免密登录的主机别名或 `user@host` |
 | `SERVER_DIR` | `/opt/pqc-tls-test` | 服务端部署目录 |
-| `PERF_N` / `CONCURRENCY_N` / `LOAD_LOOPS` / `NETEM_N` | `200` / `1000` / `150` / `1000` | 用例规模 |
+| `PERF_N` / `CONCURRENCY_N` / `LOAD_LOOPS` / `NETEM_N` | `200` / `1000` / `150` / `10000` | 用例规模 |
+| `CLASSIC_KEX` | `X25519` | TLS-2-7 ClassicKEX 档 |
+| `HYBRID_KEX` | `SM2Kyber512Draft00` | TLS-2-7 国密混合参考档 |
+| `HRR_KEX` | `DummyKex,X25519` | TLS-2-7 HRR 档 |
+| `OUR_KEX` | `X25519Kyber768Draft00` | TLS-2-7 性能代表档（委托方确认） |
 
 ## 抓包
 
@@ -102,6 +106,19 @@ cd /opt/pqc-tls-test && bash tls-test-scripts/run-server-side.sh
 - 服务端侧结果落在 `$RUN_DIR/server-side/TLS-2-5/`、`$RUN_DIR/server-side/TLS-1-13/`，与客户端用例同一套文件结构。
 - SSH 使用调用者的密钥与主机别名（`sudo` 下会切回 `SUDO_USER` 执行），因此无需在 root 下另配密钥。
 - 服务端侧用例在服务端以普通用户执行，tcpdump 无权限时自动进 user+net namespace，不修改服务端环境。
+
+
+## TLS-3-2 的 EKM 证据
+
+`TLS-3-2` 现在要求客户端输出实际导出参数和双端摘要：
+
+```text
+EKM label="my_app_key" context=<nil> length=32 sha256=...
+EKM server_sha256=... match=true
+```
+
+服务端通过 `X-EKM-SHA256` 响应头返回同一摘要；脚本断言该行存在。原有
+AES-GCM 加密 POST/响应回显继续证明导出材料用于应用层加解密。
 
 ## SKIP 的含义
 

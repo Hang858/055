@@ -16,10 +16,17 @@ import (
 	signs "github.com/cloudflare/circl/sign/schemes"
 	"github.com/tjfoc/gmsm/sm2"
 	gx "github.com/tjfoc/gmsm/x509"
+	"pqc-certtool/endkem1024"
 )
 
 var signatureNames = []string{"ML-DSA-44", "ML-DSA-65", "ML-DSA-87", "SLH-DSA-SHA2-128s", "SLH-DSA-SHA2-128f", "SLH-DSA-SHA2-192s", "SLH-DSA-SHA2-192f", "SLH-DSA-SHA2-256s", "SLH-DSA-SHA2-256f"}
-var kemNames = []string{"ML-KEM-512", "ML-KEM-768", "ML-KEM-1024"}
+var kemNames = func() []string {
+	names := []string{"ML-KEM-512", "ML-KEM-768", "ML-KEM-1024"}
+	if endkem1024.Available() {
+		names = append(names, endkem1024.Name)
+	}
+	return names
+}()
 
 func canonicalName(name string) string {
 	switch name {
@@ -35,6 +42,12 @@ func canonicalName(name string) string {
 		return "ML-KEM-768"
 	case "Kyber1024":
 		return "ML-KEM-1024"
+	case "END1024":
+		return "END-1024"
+	case "END-KEM-1024":
+		return "END-1024"
+	case "NTRU-1024":
+		return "END-1024"
 	default:
 		return name
 	}
@@ -57,6 +70,14 @@ func algorithm(name string) (Algorithm, bool) {
 			}
 			return Algorithm{n, oid, signs.ByName(n), nil}, true
 		}
+	}
+	if name == endkem1024.Name && endkem1024.Available() {
+		// END-1024 has no IETF/NIST X.509 OID; use the project's private arc.
+		return Algorithm{
+			Name: endkem1024.Name,
+			OID:  asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 54321, 32, 1},
+			KEM:  endkem1024.Scheme(),
+		}, true
 	}
 	for i, n := range kemNames {
 		if n == name {

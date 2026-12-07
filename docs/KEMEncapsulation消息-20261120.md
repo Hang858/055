@@ -23,16 +23,16 @@ TLS 握手头本身带 uint24 长度，消息体只放密文本体。密文长�
 | 模式 | 客户端→服务端 | 服务端→客户端 |
 |---|---|---|
 | Sig-Sig | — | — |
-| KEM-KEM | 服务器证书之后、客户端证书之前 | 客户端证书/CV 之后 |
+| KEM-KEM | 服务器证书之后、客户端证书之前 | 客户端证书之后 |
 | Sig-KEM（客户端 Sig、服务端 KEM） | 服务器证书之后、客户端证书之前 | — |
-| KEM-Sig（客户端 KEM、服务端 Sig） | — | 客户端证书/CV 之后 |
+| KEM-Sig（客户端 KEM、服务端 Sig） | — | 客户端证书之后 |
 
 - 客户端 `server_auth == KEM` 时，先发送 KEMEncapsulation，再发送自己的
-  Certificate/CertificateVerify；
+  Certificate；仅 `client_auth == Sig` 时再发送 CertificateVerify；
 - 服务端 `server_auth == KEM` 时，在读取客户端 Certificate 之前先读取
   KEMEncapsulation 并解封装；
-- 服务端 `client_auth == KEM` 时，读完客户端证书/CV 后发送
-  KEMEncapsulation，客户端收到后解封装；
+- 服务端 `client_auth == KEM` 时，读完客户端证书后发送
+  KEMEncapsulation，客户端收到后解封装；KEM 侧不要求 CertificateVerify；
 - 所有 KEMEncapsulation 都进入 transcript，参与 AHS 的 `TA`。
 
 ## 3. 清理
@@ -62,7 +62,8 @@ TLS 握手头本身带 uint24 长度，消息体只放密文本体。密文长�
 
 - 新消息与阶段 4/5a 的旧 wire format 不兼容；对端必须同时升级；
 - 仍是单个 `KEMEncapsulation` 消息承载一段密文，没有做多 KEM/多段扩展；
-- KEM 模式下服务端仍发送 RSA `CertificateVerify`；
+- 2026-12-04 起 KEM 认证侧不再发送 `CertificateVerify`；见
+  `packaging/tls-source/patches/pure-kem-auth.patch`；
 - 没有做 0-RTT、QUIC 端到端和证书链 PQ 组合矩阵。
 
 ## 6. 应用

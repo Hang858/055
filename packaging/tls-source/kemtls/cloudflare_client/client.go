@@ -50,8 +50,45 @@ func loadRootCA() (*x509.CertPool, error) {
 	return pool, nil
 }
 
+// loadCertificateNoKey loads a certificate chain for KEM-only authentication.
+// The leaf certificate carries the KEM public key; no signature private key is
+// needed because KEM-authenticated sides do not send CertificateVerify.
+func loadCertificateNoKey() (tls.Certificate, error) {
+	var certs [][]byte
+	for _, path := range []string{
+		"pqcerts/end-entity.pem",
+		"pqcerts/intermediate1-ca.pem",
+		"pqcerts/intermediate2-ca.pem",
+	} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			if path == "pqcerts/end-entity.pem" {
+				return tls.Certificate{}, fmt.Errorf("read %s: %w", path, err)
+			}
+			continue
+		}
+		for len(data) > 0 {
+			block, rest := pem.Decode(data)
+			if block == nil {
+				break
+			}
+			data = rest
+			if block.Type == "CERTIFICATE" {
+				certs = append(certs, block.Bytes)
+			}
+		}
+	}
+	if len(certs) == 0 {
+		return tls.Certificate{}, fmt.Errorf("no certificates in pqcerts/end-entity.pem")
+	}
+	return tls.Certificate{Certificate: certs}, nil
+}
+
 // 👈 新增用来加载客户端证书
 func loadClientCertificate() (tls.Certificate, error) {
+	if os.Getenv("KEMTLS_CERT_NO_KEY") == "1" {
+		return loadCertificateNoKey()
+	}
 	// ✅ 客户端 leaf 证书
 	endEntityCertPEM, err := os.ReadFile("pqcerts/end-entity.pem")
 	if err != nil {
@@ -160,6 +197,12 @@ func main() {
 		KEMTLSKEMAlg: os.Getenv("KEMTLS_KEM_ALG"),
 		KEMTLSKEMKey: os.Getenv("KEMTLS_KEM_KEY"),
 		KEMTLSKEXAlg: os.Getenv("KEMTLS_KEX_ALG"),
+	}
+
+	if os.Getenv("KEMTLS_CERT_NO_KEY") == "1" {
+		tlsConfig.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			return &clientCert, nil
+		}
 	}
 
 	//start := time.Now()

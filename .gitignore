@@ -65,3 +65,22 @@ __pycache__/
 .vscode/
 *.pid
 /image.png
+
+# ---------- 本地报告、测试证据和测试证书（不进入公开代码库）----------
+/delivery/
+/certs/
+/cert-demo/
+/pq_x509_certs/
+/reference/
+/external-tbs.der
+/gdbtrace.log
+/pqc-certtool-end1024
+/*.docx
+/*.pdf
+/*.tsv
+/*.txt
+/docs/服务器测试记录-*.md
+/docs/外部说明-负面结果-*.md
+/docs/补充测试-最小闭环-*.md
+/docs/补充材料-SM2性能数据-*.md
+/docs/补充材料-SM2性能数据-*.csv
