@@ -4,11 +4,11 @@ set -euo pipefail
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 BASE=$ROOT/.build/slh-tls
-SERVER=$BASE/server/server-slh
-CLIENT=$BASE/client/client-slh
-PQKEY=$ROOT/.build/pqkey
-PQCert=$ROOT/.build/pqcertlab
-OUT=$ROOT/.build/tls-matrix
+SERVER=${SLH_SERVER:-$BASE/server/server-slh}
+CLIENT=${SLH_CLIENT:-$BASE/client/client-slh}
+PQKEY=${PQKEY:-$ROOT/.build/pqkey}
+PQCert=${PQCert:-$ROOT/.build/pqcertlab}
+OUT=${SLH_MATRIX_OUT:-$ROOT/.build/tls-matrix}
 ALGS=(
     Dilithium2 Dilithium3 Dilithium5
     SLH-DSA-SHA2-128s SLH-DSA-SHA2-128f

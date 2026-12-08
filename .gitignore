@@ -57,6 +57,11 @@ __pycache__/
 # gateway 版测试运行产物
 /tls-test-scripts-gateway/results/
 
+# 补充测试运行产物（日志、抓包、证书与结果）
+/补充测试/*/logs/
+/补充测试/*/results/
+/pqcert/configurable/output/
+
 # 本机测试截图/日志产物
 /tools/evidence-png-*/
 /tools/evidence/

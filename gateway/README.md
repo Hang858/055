@@ -18,6 +18,23 @@ pqc-certtool verify -config tls-certs.json
 
 参考`examples/hybrid-44.json`或`examples/hybrid-87.json`修改`listen`、`upstream`、证书路径和`server_name`。证书路径相对配置文件所在目录解析。`server_name`必须出现在服务端证书的 SAN 中。`auth`和`kex`分别配置身份认证与密钥交换；128 档样例使用 SM2MLKEM512，256 档样例使用 SM2MLKEM1024。ML-KEM 后端遵循 FIPS 203；SM2 混合组使用私有码点 0xfe3c/0xfe3d，需要本项目的客户端配套支持。
 
+国密 + END-1024 使用私有混合组`SM2END1024`（码点 0xfe3e，CH/SH key_share 为 1092/961 字节）。Go 1.22 工具链需先执行`packaging/tls-source/enable-go122-end1024.sh <GOROOT>`安装 END-1024 C 注册表和该混合组，再以`CGO_ENABLED=1`重新编译网关：
+
+```sh
+./packaging/tls-source/enable-go122-end1024.sh .build/go
+( cd gateway && GOROOT="$PWD/../.build/go" CGO_ENABLED=1 "$GOROOT/bin/go" build -o ../.build/pqc-gateway . )
+pqc-gateway probe -url https://127.0.0.1:8443/ -ca root.crt -auth sm2-mldsa-87 -kex SM2END1024 -server-name gateway.factory.local
+```
+
+`probe`用于单次连通性验证；`bench`使用同一套证书和握手配置重复建连并输出
+平均/中位/最小/最大/P90/P95/P99 时延，适合补充测试的性能采样：
+
+```sh
+pqc-gateway bench -url https://127.0.0.1:8443/ -ca root.crt \
+  -auth sm2-mldsa-87 -kex SM2END1024 -server-name gateway.factory.local \
+  -n 200 -warmup 5 -samples
+```
+
 ```sh
 pqc-gateway check -config gateway-hybrid.json
 pqc-gateway serve -config gateway-hybrid.json
