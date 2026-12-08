@@ -70,6 +70,7 @@ GROUPS = {
     0xfe3b: ("SM2HQC-256",                 65 + 7245, 129 + 14421),
     0xfe3c: ("SM2MLKEM512",                65 + 800,  129 + 768),
     0xfe3d: ("SM2MLKEM1024",               65 + 1568, 129 + 1568),
+    0xfe3e: ("SM2END1024",                 65 + 1027, 129 + 832),
 }
 
 HANDSHAKE_TYPE = {1: "ClientHello", 2: "ServerHello"}
@@ -90,6 +91,7 @@ _EXPECT_ALIASES = {
     "sm2kyber1024": "SM2Kyber1024Draft00",
     "sm2mlkem512": "SM2MLKEM512",
     "sm2mlkem1024": "SM2MLKEM1024",
+    "sm2end1024": "SM2END1024",
     "mlkem768": "X25519MLKEM768",
     "x25519mlkem768": "X25519MLKEM768",
     "dummykex": "DummyKex",
