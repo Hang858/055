@@ -61,7 +61,7 @@ GOROOT_BOOTSTRAP=/usr/lib/go-1.22 ./src/make.bash
 | 混合密钥交换（**256 比特**） | **`X25519Kyber1024Draft00`(0xfe36)、`SM2Kyber1024Draft00`(0xfe37)** | 本次新增。X25519 配对由 `hybrid.Kyber1024X25519()` 提供（CIRCL 原本只有 Kyber1024-X448 / Kyber1024-sm2） |
 | 其他 | `X25519MLKEM768`(0x11ec) | 只定义了码点，示例未启用 |
 | **SM2+标准 ML-KEM** | **`SM2MLKEM512`(0xfe3c)、`SM2MLKEM1024`(0xfe3d)** | 默认网关配置使用；KEM 实现为 CIRCL 的 FIPS 203 ML-KEM。混合组编码与码点为项目私有协议，须用配套客户端；旧 Kyber 组保留。 |
-| **SM2+END-1024** | **`SM2END1024`(0xfe3e)** | 国密 SM2 + END-1024 KEM，采用 CIRCL hybrid scheme 拼接；需 cgo 构建并先执行 `enable-end1024.sh`，码点为项目私有。 |
+| **SM2+END-1024** | **`SM2END1024`(0xfe3e)** | 国密 SM2 + END-1024 KEM，采用 CIRCL hybrid scheme 拼接；需 cgo 构建。Go 1.25 工具链执行 `packaging/tls-source/enable-end1024.sh <GOROOT>`，Go 1.22 工具链执行 `packaging/tls-source/enable-go122-end1024.sh <GOROOT>`，码点为项目私有。 |
 | 签名 | `Ed25519+Dilithium2/3`（`EdDilithium2/3`） | 需 `Config.PQSignatureSchemesEnabled = true`，默认关闭 |
 | **HQC（可选编译）** | **`X25519HQC-128`(0xfe38)、`X25519HQC-256`(0xfe39)、`SM2HQC-128`(0xfe3a)、`SM2HQC-256`(0xfe3b)** | CIRCL 不含 HQC，适配器走 cgo 调 liboqs；SM2 混合组用 CIRCL 的 SM2 KEM（新增导出 `hybrid.SM2KEM()`）与 HQC 组合。四组均需 `-tags pq_hqc` 构建，默认构建下不可用。见 `../docs/HQC-TLS-最小改造路线.md` |
 
