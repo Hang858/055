@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 顺序执行证书工具全部 26 条用例。
-# 终端只输出每条用例的一行关键结果，完整命令/输出写入带时间戳的日志。
+# 终端只输出每条用例的一行关键结果，完整命令/输出写入 logs/ 下。
 #
 # 用法：
 #   bash certtool-test-scripts/run-all-terminal.sh
@@ -10,21 +10,24 @@ set -uo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT" || exit 1
 
-RUN_TS=$(date +%Y%m%d-%H%M%S)
 SUITE=${CERTTOOL_SUITE:-$ROOT/dist/pqc-certtool-test-suite-20261013-v2/pqc-certtool-test-suite-ubuntu20.04-amd64}
 export CERTTOOL_BIN=${CERTTOOL_BIN:-$ROOT/.build/pqc-certtool}
 export CERTTOOL_CONFIG_DIR=${CERTTOOL_CONFIG_DIR:-$SUITE/config}
 export CERTTOOL_DATA_DIR=${CERTTOOL_DATA_DIR:-$SUITE/data}
-export CERTTOOL_RESULTS_DIR=${CERTTOOL_RESULTS_DIR:-$ROOT/certtool-test-scripts/results/terminal-$RUN_TS}
+export CERTTOOL_RESULTS_DIR=${CERTTOOL_RESULTS_DIR:-$ROOT/certtool-test-scripts/results/terminal}
 export CERTTOOL_TRACE=${CERTTOOL_TRACE:-0}
 export CERTTOOL_QUIET=1
-export RUN_TS
 
 LOGS=$CERTTOOL_RESULTS_DIR/logs
 SUMMARIES=$CERTTOOL_RESULTS_DIR/summaries
-mkdir -p "$LOGS" "$SUMMARIES"
-MASTER_LOG=$CERTTOOL_RESULTS_DIR/run-all-$RUN_TS.log
-SUMMARY_TSV=$CERTTOOL_RESULTS_DIR/summary-$RUN_TS.tsv
+rm -rf "$LOGS" "$SUMMARIES" 2>/dev/null || true
+if ! mkdir -p "$LOGS" "$SUMMARIES"; then
+    echo "无法创建结果目录：$CERTTOOL_RESULTS_DIR" >&2
+    echo "可设置 CERTTOOL_RESULTS_DIR 指向可写目录后重试。" >&2
+    exit 1
+fi
+MASTER_LOG=$CERTTOOL_RESULTS_DIR/run-all.log
+SUMMARY_TSV=$CERTTOOL_RESULTS_DIR/summary.tsv
 : > "$MASTER_LOG"
 printf 'case\tresult\tsummary\n' > "$SUMMARY_TSV"
 
@@ -42,13 +45,13 @@ check_env() {
 }
 
 save_summary() { # id result text
-    printf '%s\n' "$3" > "$SUMMARIES/$1-$RUN_TS.txt"
+    printf '%s\n' "$3" > "$SUMMARIES/$1.txt"
     record "$1" "$2" "$3"
 }
 
 run_case() {
     local id=$1 script=$2
-    local log=$LOGS/$id-$RUN_TS.log
+    local log=$LOGS/$id.log
     bash "$script" > "$log" 2>&1
     local rc=$?
     if [ "$rc" -ne 0 ]; then
@@ -80,7 +83,7 @@ run_case_glob() {
 run_supp_1_20() {
     local id=ZS-1-20
     local script="$ROOT/补充测试/ZS-1-20 END-1024 KEM用户证书链生成/run.sh"
-    local log=$LOGS/$id-$RUN_TS.log
+    local log=$LOGS/$id.log
     bash "$script" > "$log" 2>&1
     local rc=$?
     local summary_file="$ROOT/补充测试/ZS-1-20 END-1024 KEM用户证书链生成/results/summary.txt"
@@ -105,7 +108,7 @@ run_supp_1_20() {
 
 run_perf() {
     local id=$1 template=$2 root_alg=$3 inter_alg=$4 leaf_alg=$5 name=$6
-    local log=$LOGS/$id-$RUN_TS.log
+    local log=$LOGS/$id.log
     bash certtool-test-scripts/local/perf-case.sh "$id" "$template" "$root_alg" "$inter_alg" "$leaf_alg" "$name" > "$log" 2>&1
     local rc=$?
     if [ "$rc" -ne 0 ]; then
@@ -115,9 +118,11 @@ run_perf() {
         save_summary "$id" FAIL "性能用例执行失败，见日志"
         return
     fi
-    local summary
-    summary=$(cat "$CERTTOOL_RESULTS_DIR/$id/summary-$RUN_TS.txt" 2>/dev/null | tail -1)
+    local summary case_info
+    summary=$(cat "$CERTTOOL_RESULTS_DIR/$id/summary.txt" 2>/dev/null | tail -1)
+    case_info=$(python3 certtool-test-scripts/local/summarize_case.py "$CERTTOOL_RESULTS_DIR/$id" "$id" 2>/dev/null)
     [ -z "$summary" ] && summary="3 次生成完成"
+    [ -n "$case_info" ] && summary="$summary；$case_info"
     PASS=$((PASS + 1))
     say "[$id] PASS  $summary"
     save_summary "$id" PASS "$summary"
@@ -151,9 +156,9 @@ say "================================================================"
 
 {
     echo "通过: $PASS  失败: $FAIL  共: ${#IDS[@]}"
-    echo "时间: $RUN_TS"
+    echo "时间: $(date '+%F %T')"
     echo "结果目录: $CERTTOOL_RESULTS_DIR"
     echo "汇总表: $SUMMARY_TSV"
-} > "$CERTTOOL_RESULTS_DIR/summary-$RUN_TS.txt"
+} > "$CERTTOOL_RESULTS_DIR/summary.txt"
 
 [ "$FAIL" -eq 0 ]

@@ -93,3 +93,4 @@ __pycache__/
 
 # 证书工具测试运行结果
 /certtool-test-scripts/results/
+/certtool-test-scripts/results-root-owned-*/
