@@ -72,7 +72,16 @@ def main():
 
     sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(ETH_P_ALL))
     sock.bind((args.iface, 0))
+    # lo 上每个报文会同时以出/入方向各出现一次；忽略出方向副本，避免 pcap 中重复。
+    try:
+        sock.setsockopt(263, 23, 1)  # SOL_PACKET, PACKET_IGNORE_OUTGOING
+    except OSError:
+        pass
     sock.settimeout(0.2)
+
+    scope = ("port %d" % args.port) if (args.port and not args.all) else "all packets"
+    print("capturing on %s -> %s (%s)" % (args.iface, args.write, scope),
+          file=sys.stderr, flush=True)
 
     with open(args.write, "wb") as f:
         _out = f
