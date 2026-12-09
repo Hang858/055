@@ -1,3 +1,5 @@
+//go:build cgo
+
 package tls
 
 // SM2 + END-1024 hybrid KEM for the private-use TLS group SM2END1024.

@@ -142,12 +142,14 @@ start_server_cert() { # <port> <cert> <key>
     start_bg "$port" "$log" .build/server -addr ":$port" -cert "$cert" -key "$key"
 }
 
-start_bench() { # <port> <kex>
-    local port=$1 kex=$2
+start_bench() { # <port> [kex]
+    local port=$1 kex=${2:-}
     local log="$SUITE_DIR/tlsbench-$port.log"
-    start_bg "$port" "$log" .build/tlsbench -mode server -addr ":$port" \
-        -cert .build/certs/server_root_cert1.pem \
-        -key .build/certs/server_root_key1.pem -kex "$kex"
+    local -a args=(.build/tlsbench -mode server -addr ":$port"
+        -cert .build/certs/server_root_cert1.pem
+        -key .build/certs/server_root_key1.pem)
+    [ -n "$kex" ] && args+=(-kex "$kex")
+    start_bg "$port" "$log" "${args[@]}"
 }
 
 read_summary() { # <file> -> sets CONCL / COUNTS
@@ -315,7 +317,7 @@ fi
 
 # ---------------- TLS-2-6：握手延迟与鲁棒性 ----------------
 if should_run TLS-2-6; then
-    if start_bench 8099 X25519Kyber1024Draft00 && start_server 8080 ""; then
+    if start_bench 8099 && start_server 8080 ""; then
         run_case_script "TLS-2-6" "tls-test-scripts/local/TLS-2-6.sh"
     else
         record_case "TLS-2-6" "FAIL" "8099/8080 服务端启动失败"

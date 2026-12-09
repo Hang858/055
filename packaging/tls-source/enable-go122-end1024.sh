@@ -32,7 +32,7 @@ case "$VER" in
 esac
 
 mkdir -p "$PQ/include"
-for f in pq.go mlkem_stub.go pq_placeholder.c include/pq_alg.h; do
+for f in pq.go mlkem_stub.go pq_stub.go pq_placeholder.c include/pq_alg.h; do
     cp -f "$ROOT/packaging/tls-source/go122-pq/$f" "$PQ/$f"
 done
 cp -f "$ROOT/packaging/tls-source/go122-pq/pq_registry_end.c" "$PQ/pq_registry.c"

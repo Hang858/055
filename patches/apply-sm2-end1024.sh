@@ -6,6 +6,7 @@ GOROOT_DIR=${1:?usage: $0 /path/to/go-kemtls}
 TLSDIR="$GOROOT_DIR/src/crypto/tls"
 [ -f "$TLSDIR/cfkem.go" ] || { echo "not found: $TLSDIR/cfkem.go" >&2; exit 1; }
 cp "$(dirname "$0")/cfkem_end1024.go" "$TLSDIR/cfkem_end1024.go"
+cp "$(dirname "$0")/cfkem_end1024_stub.go" "$TLSDIR/cfkem_end1024_stub.go"
 python3 - "$TLSDIR/cfkem.go" <<'PY'
 import io, sys
 path = sys.argv[1]

@@ -90,3 +90,6 @@ __pycache__/
 /docs/补充测试-最小闭环-*.md
 /docs/补充材料-SM2性能数据-*.md
 /docs/补充材料-SM2性能数据-*.csv
+
+# 证书工具测试运行结果
+/certtool-test-scripts/results/
