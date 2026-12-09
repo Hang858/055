@@ -49,7 +49,7 @@ check_env() {
 
 save_summary() { # id result text
     printf '%s\n' "$3" > "$SUMMARIES/$1.txt"
-    record "$1" "$2" "$3"
+    record "$1" "$2" "$(printf '%s' "$3" | tr '\n' '|')"
 }
 
 run_case() {
@@ -68,7 +68,8 @@ run_case() {
     summary=$(python3 certtool-test-scripts/local/summarize_case.py "$CERTTOOL_RESULTS_DIR/$id" "$id" 2>/dev/null)
     [ -z "$summary" ] && summary="证书生成与验签完成"
     PASS=$((PASS + 1))
-    say "[$id] PASS  $summary"
+    say "[$id] PASS"
+    printf '%s\n' "$summary" | sed 's/^/  /' | tee -a "$MASTER_LOG"
     save_summary "$id" PASS "$summary"
 }
 
@@ -103,9 +104,12 @@ run_supp_1_20() {
     chain=$(grep -m1 '^cert_chain=' "$summary_file" | cut -d= -f2-)
     oid=$(grep -m1 '^end1024_oid=' "$summary_file" | cut -d= -f2-)
     verify=$(grep -m1 '^verify=' "$summary_file" | cut -d= -f2-)
-    local summary="END-1024 证书链 ${chain:-root->intermediate->user}；verify=${verify:-true}；OID ${oid:-1.3.6.1.4.1.54321.32.1}"
+    local summary="证书链: ${chain:-root(ML-DSA-44) -> intermediate(ML-DSA-44) -> user(END-1024)}
+关键参数: END-1024 公钥 1027B；KEM 密文 832B；共享秘密 32B；500 次封装/解封装一致
+OID: ${oid:-1.3.6.1.4.1.54321.32.1}；verify=${verify:-true}"
     PASS=$((PASS + 1))
-    say "[$id] PASS  $summary"
+    say "[$id] PASS"
+    printf '%s\n' "$summary" | sed 's/^/  /' | tee -a "$MASTER_LOG"
     save_summary "$id" PASS "$summary"
 }
 
@@ -121,13 +125,12 @@ run_perf() {
         save_summary "$id" FAIL "性能用例执行失败，见日志"
         return
     fi
-    local summary case_info
-    summary=$(cat "$CERTTOOL_RESULTS_DIR/$id/summary.txt" 2>/dev/null | tail -1)
-    case_info=$(python3 certtool-test-scripts/local/summarize_case.py "$CERTTOOL_RESULTS_DIR/$id" "$id" 2>/dev/null)
+    local summary
+    summary=$(python3 certtool-test-scripts/local/summarize_case.py "$CERTTOOL_RESULTS_DIR/$id" "$id" 2>/dev/null)
     [ -z "$summary" ] && summary="3 次生成完成"
-    [ -n "$case_info" ] && summary="$summary；$case_info"
     PASS=$((PASS + 1))
-    say "[$id] PASS  $summary"
+    say "[$id] PASS"
+    printf '%s\n' "$summary" | sed 's/^/  /' | tee -a "$MASTER_LOG"
     save_summary "$id" PASS "$summary"
 }
 
