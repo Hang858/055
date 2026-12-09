@@ -20,7 +20,10 @@ export CERTTOOL_QUIET=1
 
 LOGS=$CERTTOOL_RESULTS_DIR/logs
 SUMMARIES=$CERTTOOL_RESULTS_DIR/summaries
-rm -rf "$LOGS" "$SUMMARIES" 2>/dev/null || true
+# 固定输出目录必须支持重复执行：清掉上一次的用例输出，避免证书工具拒绝覆盖。
+rm -rf "$CERTTOOL_RESULTS_DIR"/ZS-* "$LOGS" "$SUMMARIES" \
+    "$CERTTOOL_RESULTS_DIR/run-all.log" "$CERTTOOL_RESULTS_DIR/summary.tsv" \
+    "$CERTTOOL_RESULTS_DIR/summary.txt" 2>/dev/null || true
 if ! mkdir -p "$LOGS" "$SUMMARIES"; then
     echo "无法创建结果目录：$CERTTOOL_RESULTS_DIR" >&2
     echo "可设置 CERTTOOL_RESULTS_DIR 指向可写目录后重试。" >&2
