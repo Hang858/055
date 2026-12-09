@@ -180,9 +180,15 @@ capture_start() {
     if [ "${IN_NETNS:-0}" = 1 ]; then
         # user namespace 内 tcpdump 无法降权，改用 Python 抓包（等价输出 pcap）
         if [ "$filter" = "port $port" ]; then
+            trace_cmd "python3 tools/pcap_capture.py -i $iface -w $pcap -p $port"
+            printf '\n===== 抓包 =====\n$ python3 tools/pcap_capture.py -i %s -w %s -p %s\n' \
+                "$iface" "$pcap" "$port" >> "$CASE_DIR/commands.log"
             python3 "$PROJECT_ROOT/tools/pcap_capture.py" -i "$iface" -w "$pcap" -p "$port" \
                 > "$CASE_DIR/captures/$name.capture.log" 2>&1 &
         else
+            trace_cmd "python3 tools/pcap_capture.py -i $iface -w $pcap --all"
+            printf '\n===== 抓包 =====\n$ python3 tools/pcap_capture.py -i %s -w %s --all\n' \
+                "$iface" "$pcap" >> "$CASE_DIR/commands.log"
             python3 "$PROJECT_ROOT/tools/pcap_capture.py" -i "$iface" -w "$pcap" --all \
                 > "$CASE_DIR/captures/$name.capture.log" 2>&1 &
         fi
