@@ -59,8 +59,8 @@ fi
 
 # ---------------- 3. 中间盒三策略 ----------------
 MB_PORT=8100
-MB_N=200
-MB_C=10
+MB_N=${MB_N:-20}
+MB_C=${MB_C:-5}
 MB_SCRIPT="$PROJECT_ROOT/tools/tls_middlebox.py"
 if [ ! -f "$MB_SCRIPT" ]; then
     skip_step "$n" "中间盒鲁棒性（三策略）" "缺少 tools/tls_middlebox.py"

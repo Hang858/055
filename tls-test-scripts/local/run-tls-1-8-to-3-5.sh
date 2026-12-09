@@ -49,17 +49,19 @@ export SERVER_PORT_EXPIRED=8111
 export CAPTURE_IFACE=lo
 export TRACE=1
 export RUN_DIR="$SUITE_DIR/cases"
-export PERF_N=${PERF_N:-200}
-export CONCURRENCY_N=${CONCURRENCY_N:-1000}
-export CONCURRENCY_C=${CONCURRENCY_C:-50}
-export LOAD_LOOPS=${LOAD_LOOPS:-150}
-export NETEM_N=${NETEM_N:-10000}
-export NETEM_C=${NETEM_C:-50}
+export PERF_N=${PERF_N:-20}
+export CONCURRENCY_N=${CONCURRENCY_N:-100}
+export CONCURRENCY_C=${CONCURRENCY_C:-10}
+export LOAD_LOOPS=${LOAD_LOOPS:-20}
+export NETEM_N=${NETEM_N:-200}
+export NETEM_C=${NETEM_C:-10}
 export NETEM_FULL=${NETEM_FULL:-1}
 export CLASSIC_KEX=${CLASSIC_KEX:-X25519}
 export HYBRID_KEX=${HYBRID_KEX:-SM2Kyber512Draft00}
 export HRR_KEX=${HRR_KEX:-DummyKex,X25519}
 export OUR_KEX=${OUR_KEX:-X25519Kyber768Draft00}
+export MB_N=${MB_N:-20}
+export MB_C=${MB_C:-5}
 # 本机没有 pidstat 时用 /bin/true 占位，CPU/RSS 由随后的 /proc 与 ps 采样提供。
 export PIDSTAT=${PIDSTAT:-/bin/true}
 
@@ -212,6 +214,7 @@ header "TLS 顺序测试 TLS-1-8 ～ TLS-3-5"
 say "结果目录: $SUITE_DIR"
 say "主机: $(hostname)    时间: $(date '+%F %T')"
 say "抓包: pcap_capture.py（IN_NETNS=1）    TRACE=1（打印实际命令）"
+say "本轮截图取样：PERF_N=$PERF_N 并发=$CONCURRENCY_N/$CONCURRENCY_C LOAD_LOOPS=$LOAD_LOOPS NETEM=$NETEM_N/$NETEM_C MB=$MB_N/$MB_C（全量数据见历史结果）"
 
 # ---------------- TLS-1-8 / TLS-1-9：X25519 服务端 ----------------
 if should_run TLS-1-8 || should_run TLS-1-9; then

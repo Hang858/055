@@ -24,7 +24,7 @@ run_sh 1 "客户端 100 次建连（Sig 模式）" "cd '$KEMTLS/cloudflare_clien
 expect_text 1 "客户端完成 100 次握手" "总次数: 100"
 expect_text 1 "握手成功" "handshake OK"
 capture_stop
-run_sh 2 "核对服务端抗量子签名与双向认证日志" "grep -E '抗量子私钥已加载|签名成功|Client cert subject' '$CASE_DIR/server-kemtls.log'"
+run_sh 2 "核对服务端抗量子签名与双向认证日志" "grep -E '抗量子私钥已加载|签名成功|Client cert subject' '$CASE_DIR/server-kemtls.log' | head -5"
 expect_text 2 "服务端加载抗量子私钥并校验客户端证书" "抗量子私钥已加载"
 server_stop
 

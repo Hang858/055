@@ -68,10 +68,35 @@ echo "  ClientHello 记录长度: ${reclen:-未知} 字节（$marker）"
 
 mapfile -t ch_g < <(F 'tls.handshake.type==1' tls.handshake.extensions_key_share_group)
 mapfile -t ch_l < <(F 'tls.handshake.type==1' tls.handshake.extensions_key_share_key_exchange_length)
+declare -A ch_seen=()
+ch_order=()
 for i in "${!ch_g[@]}"; do
     g=${ch_g[$i]:-}; [ -z "$g" ] && continue
-    echo "  CH key_share: 组=$(hex_of "$g") 长度=${ch_l[$i]:-未知}"
+    h=$(hex_of "$g")
+    l=${ch_l[$i]:-未知}
+    key="$h|$l"
+    if [ -z "${ch_seen[$key]:-}" ]; then
+        ch_seen[$key]=1
+        ch_order+=("$key")
+    else
+        ch_seen[$key]=$(( ${ch_seen[$key]} + 1 ))
+    fi
 done
+printed=0
+for key in "${ch_order[@]}"; do
+    h=${key%%|*}; l=${key#*|}; cnt=${ch_seen[$key]}
+    if [ "$printed" -lt 6 ]; then
+        if [ "$cnt" -gt 1 ]; then
+            echo "  CH key_share: 组=$h 长度=$l（共 $cnt 条）"
+        else
+            echo "  CH key_share: 组=$h 长度=$l"
+        fi
+        printed=$((printed+1))
+    fi
+done
+if [ "${#ch_order[@]}" -gt "$printed" ]; then
+    echo "  …… 其余 $(( ${#ch_order[@]} - printed )) 种 CH key_share 组合未展开"
+fi
 
 echo "ServerHello: $sh_n 条"
 final=""
