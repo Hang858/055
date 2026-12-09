@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# TLS-1-1 本机手动执行脚本（不需要 sudo）
+# TLS-1-1 本机手动执行脚本
 #
 # 用法：
-#   bash tls-test-scripts/local/TLS-1-1.sh
+#   bash tls-test-scripts/local/TLS-1-1.sh          # 系统支持非特权 userns 时
+#   sudo bash tls-test-scripts/local/TLS-1-1.sh     # 不支持时用这个
 #
 # 说明：
 #   1. 服务端、客户端、抓包都在本机回环 lo 上完成；
-#   2. 当前环境 sudo 不可用时，脚本自动进入 user+net namespace，
-#      用 tools/pcap_capture.py 抓包（等价于 tcpdump -i lo -w）；
-#   3. 每条实际执行的命令都会以 "$ ..." 形式打印到终端，便于截图留证；
-#   4. 结果保存在 tls-test-scripts/results/local-<时间戳>/TLS-1-1/。
+#   2. 普通用户且 unshare 可用时，自动进入 user+net namespace，
+#      用 tools/pcap_capture.py 抓包；
+#   3. 用 sudo 运行时，直接用 tcpdump 抓包；
+#   4. 每条实际执行的命令都会以 "$ ..." 形式打印到终端，便于截图留证；
+#   5. 结果保存在 tls-test-scripts/results/local-<时间戳>/TLS-1-1/。
 set -uo pipefail
 
 SCRIPT_PATH=$(readlink -f -- "${BASH_SOURCE[0]}")
@@ -21,8 +23,16 @@ CASE_ID=TLS-1-1
 CASE_NAME="格类128 比特抗量子算法混合密钥交换"
 PORT=8080
 
-# 没有 root 抓包权限时，先进入 user+net namespace 再执行自己
-if [ "${IN_NETNS:-0}" != 1 ]; then
+# 抓包方式：
+#   root（sudo bash ...）        -> 直接用 tcpdump
+#   普通用户但 unshare 可用      -> 进 user+net namespace，用 pcap_capture.py
+#   普通用户且 unshare 不可用    -> 提示用 sudo 运行（不改系统 sysctl）
+CAPTURE_KIND=""
+if [ "${IN_NETNS:-0}" = 1 ]; then
+    CAPTURE_KIND=pcap
+elif [ "$(id -u)" -eq 0 ]; then
+    CAPTURE_KIND=tcpdump
+else
     if command -v unshare >/dev/null 2>&1 && unshare -rn true 2>/dev/null; then
         RUN_DIR=${RUN_DIR:-$ROOT/tls-test-scripts/results/local-$(date +%Y%m%d-%H%M%S)/$CASE_ID}
         mkdir -p "$RUN_DIR"
@@ -30,7 +40,11 @@ if [ "${IN_NETNS:-0}" != 1 ]; then
         echo "== 当前用户无 root 抓包权限，进入 user+net namespace 执行 =="
         exec unshare -rn bash -c 'ip link set lo up 2>/dev/null || true; exec bash "$1" "${@:2}"' -- "$SCRIPT_PATH" "$@"
     fi
-    echo "无法创建 user+net namespace；请用 sudo 运行本脚本。" >&2
+    cat >&2 <<EOF
+当前系统的非特权 user+net namespace 不可用，普通用户无法抓包。
+请改用 sudo 运行本脚本：
+    sudo bash $SCRIPT_PATH
+EOF
     exit 1
 fi
 
@@ -46,6 +60,12 @@ FAIL=0
 CAP_PID=""
 SRV_PID=""
 
+if [ "$CAPTURE_KIND" = pcap ]; then
+    MODE_DESC="本机回环（user+net namespace + tools/pcap_capture.py）"
+else
+    MODE_DESC="本机回环（tcpdump -i lo）"
+fi
+
 say() { printf '%s\n' "$*" | tee -a "$CONSOLE"; }
 cmd() { printf '\n$ %s\n' "$*" | tee -a "$CONSOLE"; }
 pass() { PASS=$((PASS+1)); say "PASS  $*"; printf 'PASS  %s\n' "$*" >> "$SUMMARY"; }
@@ -60,13 +80,17 @@ cleanup() {
         kill -INT "$CAP_PID" 2>/dev/null || true
         wait "$CAP_PID" 2>/dev/null || true
     fi
+    # sudo 执行时把结果目录交还给调用者，避免 root 所有
+    if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ -d "${RUN_DIR:-}" ]; then
+        chown -R "$SUDO_USER:$SUDO_USER" "$RUN_DIR" 2>/dev/null || true
+    fi
 }
 trap cleanup EXIT INT TERM
 
 {
     echo "用例标识: $CASE_ID"
     echo "用例名称: $CASE_NAME"
-    echo "执行方式: 本机回环（user+net namespace + tools/pcap_capture.py）"
+    echo "执行方式: $MODE_DESC"
     echo "主机: $(hostname)"
     echo "开始时间: $(date '+%F %T')"
     echo "端口: $PORT"
@@ -85,17 +109,40 @@ start_capture() {
     local pcap="$RUN_DIR/$tag.pcap"
     local log="$RUN_DIR/$tag.capture.log"
 
-    cmd "python3 tools/pcap_capture.py -i lo -w $pcap -p $PORT"
-    python3 tools/pcap_capture.py -i lo -w "$pcap" -p "$PORT" > "$log" 2>&1 &
-    CAP_PID=$!
+    if [ "$CAPTURE_KIND" = pcap ]; then
+        cmd "python3 tools/pcap_capture.py -i lo -w $pcap -p $PORT"
+        python3 tools/pcap_capture.py -i lo -w "$pcap" -p "$PORT" > "$log" 2>&1 &
+        CAP_PID=$!
 
-    local i
-    for i in $(seq 1 50); do
-        grep -q '^capturing on' "$log" 2>/dev/null && break
-        kill -0 "$CAP_PID" 2>/dev/null || break
-        sleep 0.1
-    done
-    cat "$log" | tee -a "$CONSOLE"
+        local i
+        for i in $(seq 1 50); do
+            grep -q '^capturing on' "$log" 2>/dev/null && break
+            kill -0 "$CAP_PID" 2>/dev/null || break
+            sleep 0.1
+        done
+        cat "$log" | tee -a "$CONSOLE"
+    else
+        local opts=""
+        if tcpdump --immediate-mode --version >/dev/null 2>&1; then
+            opts="--immediate-mode"
+        fi
+        if [ -n "${SUDO_USER:-}" ]; then
+            cmd "sudo tcpdump -i lo -nn $opts -s0 -w $pcap port $PORT"
+        else
+            cmd "tcpdump -i lo -nn $opts -s0 -w $pcap port $PORT"
+        fi
+        # 当前已经是 root，直接执行 tcpdump；--immediate-mode 让握手报文尽快落盘
+        tcpdump -i lo -nn $opts -s0 -w "$pcap" port "$PORT" > "$log" 2>&1 &
+        CAP_PID=$!
+
+        local i
+        for i in $(seq 1 50); do
+            grep -q 'listening on' "$log" 2>/dev/null && break
+            kill -0 "$CAP_PID" 2>/dev/null || break
+            sleep 0.1
+        done
+        cat "$log" | tee -a "$CONSOLE"
+    fi
 
     if ! kill -0 "$CAP_PID" 2>/dev/null; then
         fail "抓包启动失败：$tag"
