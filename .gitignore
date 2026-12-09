@@ -72,6 +72,7 @@ __pycache__/
 /image.png
 
 # ---------- 本地报告、测试证据和测试证书（不进入公开代码库）----------
+/文档.zip
 /delivery/
 /certs/
 /cert-demo/
