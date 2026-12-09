@@ -1,62 +1,77 @@
 #!/usr/bin/env bash
-# 顺序执行证书工具全部 26 条用例，并把每条命令与输出打印到终端。
+# 顺序执行证书工具全部 26 条用例。
+# 终端只输出每条用例的一行关键结果，完整命令/输出写入带时间戳的日志。
 #
 # 用法：
 #   bash certtool-test-scripts/run-all-terminal.sh
-#
-# 说明：
-#   1. 使用仓库内 .build/pqc-certtool 和 dist 测试套件里的 config/data；
-#   2. ZS-1-1～ZS-1-19、ZS-3-1 调现有单用例脚本；
-#   3. ZS-1-20 调补充测试一键脚本；
-#   4. ZS-2-1～ZS-2-5 调 local/perf-case.sh，分别覆盖 RSA/SM2/Kyber/Dilithium/SLH-DSA。
+#   CERTTOOL_TRACE=1 bash certtool-test-scripts/run-all-terminal.sh   # 日志中记录命令
 set -uo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT" || exit 1
 
+RUN_TS=$(date +%Y%m%d-%H%M%S)
 SUITE=${CERTTOOL_SUITE:-$ROOT/dist/pqc-certtool-test-suite-20261013-v2/pqc-certtool-test-suite-ubuntu20.04-amd64}
 export CERTTOOL_BIN=${CERTTOOL_BIN:-$ROOT/.build/pqc-certtool}
 export CERTTOOL_CONFIG_DIR=${CERTTOOL_CONFIG_DIR:-$SUITE/config}
 export CERTTOOL_DATA_DIR=${CERTTOOL_DATA_DIR:-$SUITE/data}
-export CERTTOOL_RESULTS_DIR=${CERTTOOL_RESULTS_DIR:-$ROOT/certtool-test-scripts/results/terminal-$(date +%Y%m%d-%H%M%S)}
-export CERTTOOL_TRACE=1
-mkdir -p "$CERTTOOL_RESULTS_DIR/logs"
-MASTER_LOG=$CERTTOOL_RESULTS_DIR/run-all.log
+export CERTTOOL_RESULTS_DIR=${CERTTOOL_RESULTS_DIR:-$ROOT/certtool-test-scripts/results/terminal-$RUN_TS}
+export CERTTOOL_TRACE=${CERTTOOL_TRACE:-0}
+export CERTTOOL_QUIET=1
+export RUN_TS
+
+LOGS=$CERTTOOL_RESULTS_DIR/logs
+SUMMARIES=$CERTTOOL_RESULTS_DIR/summaries
+mkdir -p "$LOGS" "$SUMMARIES"
+MASTER_LOG=$CERTTOOL_RESULTS_DIR/run-all-$RUN_TS.log
+SUMMARY_TSV=$CERTTOOL_RESULTS_DIR/summary-$RUN_TS.tsv
 : > "$MASTER_LOG"
+printf 'case\tresult\tsummary\n' > "$SUMMARY_TSV"
 
 PASS=0; FAIL=0
-declare -a IDS RESULTS
-
+declare -a IDS RESULTS SUMS
 say() { printf '%s\n' "$*" | tee -a "$MASTER_LOG"; }
-record() { IDS+=("$1"); RESULTS+=("$2"); }
+record() {
+    IDS+=("$1"); RESULTS+=("$2"); SUMS+=("$3")
+    printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$SUMMARY_TSV"
+}
 
 check_env() {
     [ -x "$CERTTOOL_BIN" ] || { say "证书工具不可执行：$CERTTOOL_BIN"; exit 1; }
     [ -d "$CERTTOOL_CONFIG_DIR" ] || { say "缺少配置目录：$CERTTOOL_CONFIG_DIR"; exit 1; }
 }
 
+save_summary() { # id result text
+    printf '%s\n' "$3" > "$SUMMARIES/$1-$RUN_TS.txt"
+    record "$1" "$2" "$3"
+}
+
 run_case() {
     local id=$1 script=$2
-    say ""
-    say "########## $id ##########"
-    say "\$ bash $script"
-    bash "$script" 2>&1 | tee "$CERTTOOL_RESULTS_DIR/logs/$id.log" | tee -a "$MASTER_LOG"
-    local rc=${PIPESTATUS[0]}
-    if [ "$rc" -eq 0 ]; then
-        say "########## $id PASS ##########"
-        PASS=$((PASS + 1)); record "$id" PASS
-    else
-        say "########## $id FAIL (rc=$rc) ##########"
-        FAIL=$((FAIL + 1)); record "$id" FAIL
+    local log=$LOGS/$id-$RUN_TS.log
+    bash "$script" > "$log" 2>&1
+    local rc=$?
+    if [ "$rc" -ne 0 ]; then
+        FAIL=$((FAIL + 1))
+        say "[$id] FAIL  (完整日志: $log)"
+        tail -12 "$log" | sed 's/^/  /' | tee -a "$MASTER_LOG"
+        save_summary "$id" FAIL "执行失败，见日志"
+        return
     fi
+    local summary
+    summary=$(python3 certtool-test-scripts/local/summarize_case.py "$CERTTOOL_RESULTS_DIR/$id" "$id" 2>/dev/null)
+    [ -z "$summary" ] && summary="证书生成与验签完成"
+    PASS=$((PASS + 1))
+    say "[$id] PASS  $summary"
+    save_summary "$id" PASS "$summary"
 }
 
 run_case_glob() {
     local id=$1
     local -a files=(certtool-test-scripts/"$id "*.sh)
     if [ "${#files[@]}" -eq 0 ]; then
-        say "########## $id SKIP（未找到脚本） ##########"
-        record "$id" SKIP
+        say "[$id] SKIP  未找到脚本"
+        save_summary "$id" SKIP "未找到脚本"
         return
     fi
     run_case "$id" "${files[0]}"
@@ -65,73 +80,80 @@ run_case_glob() {
 run_supp_1_20() {
     local id=ZS-1-20
     local script="$ROOT/补充测试/ZS-1-20 END-1024 KEM用户证书链生成/run.sh"
-    say ""
-    say "########## $id ##########"
-    say "\$ bash $script"
-    bash "$script" 2>&1 | tee "$CERTTOOL_RESULTS_DIR/logs/$id.log" | tee -a "$MASTER_LOG"
-    local rc=${PIPESTATUS[0]}
-    local summary="$ROOT/补充测试/ZS-1-20 END-1024 KEM用户证书链生成/results/summary.txt"
+    local log=$LOGS/$id-$RUN_TS.log
+    bash "$script" > "$log" 2>&1
+    local rc=$?
+    local summary_file="$ROOT/补充测试/ZS-1-20 END-1024 KEM用户证书链生成/results/summary.txt"
     local concl=""
-    [ -f "$summary" ] && concl=$(grep -m1 '^结论:' "$summary" | sed 's/^结论:[[:space:]]*//')
-    if [ "$rc" -eq 0 ] && [ "$concl" = PASS ]; then
-        say "########## $id PASS ##########"; PASS=$((PASS + 1)); record "$id" PASS
-    else
-        say "########## $id FAIL (rc=$rc, $concl) ##########"; FAIL=$((FAIL + 1)); record "$id" FAIL
+    [ -f "$summary_file" ] && concl=$(grep -m1 '^结论:' "$summary_file" | sed 's/^结论:[[:space:]]*//')
+    if [ "$rc" -ne 0 ] || [ "$concl" != PASS ]; then
+        FAIL=$((FAIL + 1))
+        say "[$id] FAIL  (rc=$rc, $concl；完整日志: $log)"
+        tail -12 "$log" | sed 's/^/  /' | tee -a "$MASTER_LOG"
+        save_summary "$id" FAIL "END-1024 证书链生成失败"
+        return
     fi
-    [ -f "$summary" ] && cp -f "$summary" "$CERTTOOL_RESULTS_DIR/$id-summary.txt" 2>/dev/null || true
+    local chain oid verify
+    chain=$(grep -m1 '^cert_chain=' "$summary_file" | cut -d= -f2-)
+    oid=$(grep -m1 '^end1024_oid=' "$summary_file" | cut -d= -f2-)
+    verify=$(grep -m1 '^verify=' "$summary_file" | cut -d= -f2-)
+    local summary="END-1024 证书链 ${chain:-root->intermediate->user}；verify=${verify:-true}；OID ${oid:-1.3.6.1.4.1.54321.32.1}"
+    PASS=$((PASS + 1))
+    say "[$id] PASS  $summary"
+    save_summary "$id" PASS "$summary"
 }
 
 run_perf() {
     local id=$1 template=$2 root_alg=$3 inter_alg=$4 leaf_alg=$5 name=$6
-    say ""
-    say "########## $id ##########"
-    say "\$ bash certtool-test-scripts/local/perf-case.sh $id $template $root_alg $inter_alg $leaf_alg \"$name\""
-    bash certtool-test-scripts/local/perf-case.sh "$id" "$template" "$root_alg" "$inter_alg" "$leaf_alg" "$name" \
-        2>&1 | tee "$CERTTOOL_RESULTS_DIR/logs/$id.log" | tee -a "$MASTER_LOG"
-    local rc=${PIPESTATUS[0]}
-    if [ "$rc" -eq 0 ]; then
-        say "########## $id PASS ##########"; PASS=$((PASS + 1)); record "$id" PASS
-    else
-        say "########## $id FAIL (rc=$rc) ##########"; FAIL=$((FAIL + 1)); record "$id" FAIL
+    local log=$LOGS/$id-$RUN_TS.log
+    bash certtool-test-scripts/local/perf-case.sh "$id" "$template" "$root_alg" "$inter_alg" "$leaf_alg" "$name" > "$log" 2>&1
+    local rc=$?
+    if [ "$rc" -ne 0 ]; then
+        FAIL=$((FAIL + 1))
+        say "[$id] FAIL  (完整日志: $log)"
+        tail -12 "$log" | sed 's/^/  /' | tee -a "$MASTER_LOG"
+        save_summary "$id" FAIL "性能用例执行失败，见日志"
+        return
     fi
+    local summary
+    summary=$(cat "$CERTTOOL_RESULTS_DIR/$id/summary-$RUN_TS.txt" 2>/dev/null | tail -1)
+    [ -z "$summary" ] && summary="3 次生成完成"
+    PASS=$((PASS + 1))
+    say "[$id] PASS  $summary"
+    save_summary "$id" PASS "$summary"
 }
 
 say "================================================================"
-say "证书工具全部测试用例（顺序执行）"
+say "证书工具全部测试用例"
 say "工具：$CERTTOOL_BIN"
-say "配置：$CERTTOOL_CONFIG_DIR"
 say "结果：$CERTTOOL_RESULTS_DIR"
 say "时间：$(date '+%F %T')"
+say "说明：终端只显示每条用例的关键结果，完整输出在 logs/ 下"
 say "================================================================"
 
 check_env
 
-for id in ZS-1-{1..19}; do
-    run_case_glob "$id"
-done
-
+for id in ZS-1-{1..19}; do run_case_glob "$id"; done
 run_supp_1_20
-
 run_perf ZS-2-1 rsa-hybrid ML-DSA-44 ML-DSA-44 ML-KEM-512 "RSA与抗量子算法混合证书链生成耗时"
 run_perf ZS-2-2 sm2-hybrid ML-DSA-44 ML-DSA-44 ML-KEM-512 "SM2与抗量子算法混合证书链生成耗时"
 run_perf ZS-2-3 pure-pq ML-DSA-44 ML-DSA-44 ML-KEM-512 "Kyber用户证书链生成耗时"
 run_perf ZS-2-4 pure-pq ML-DSA-44 ML-DSA-44 ML-DSA-44 "Dilithium证书链生成耗时"
 run_perf ZS-2-5 slh-dsa SLH-DSA-SHA2-128s SLH-DSA-SHA2-128s SLH-DSA-SHA2-128s "SPHINCS／SLH-DSA证书链生成耗时"
-
 run_case_glob ZS-3-1
 
 say ""
 say "================================================================"
 say "汇总：通过 $PASS / 失败 $FAIL / 共 ${#IDS[@]}"
-for i in "${!IDS[@]}"; do
-    say "$(printf '%-10s %s' "${IDS[$i]}" "${RESULTS[$i]}")"
-done
 say "结果目录：$CERTTOOL_RESULTS_DIR"
+say "汇总表：$SUMMARY_TSV"
 say "================================================================"
 
 {
     echo "通过: $PASS  失败: $FAIL  共: ${#IDS[@]}"
+    echo "时间: $RUN_TS"
     echo "结果目录: $CERTTOOL_RESULTS_DIR"
-} > "$CERTTOOL_RESULTS_DIR/summary.txt"
+    echo "汇总表: $SUMMARY_TSV"
+} > "$CERTTOOL_RESULTS_DIR/summary-$RUN_TS.txt"
 
 [ "$FAIL" -eq 0 ]

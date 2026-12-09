@@ -8,7 +8,7 @@ CERTTOOL_CONFIG_DIR=${CERTTOOL_CONFIG_DIR:-$PACKAGE_ROOT/config}
 CERTTOOL_DATA_DIR=${CERTTOOL_DATA_DIR:-$PACKAGE_ROOT/data}
 CERTTOOL_RESULTS_DIR=${CERTTOOL_RESULTS_DIR:-$PACKAGE_ROOT/results/manual-$(date +%Y%m%d-%H%M%S)-$$}
 
-trace_cmd() { [ "${CERTTOOL_TRACE:-0}" = 1 ] && printf '\n$ %s\n' "$*"; }
+trace_cmd() { if [ "${CERTTOOL_TRACE:-0}" = 1 ]; then printf '\n$ %s\n' "$*"; fi; return 0; }
 
 init_case() {
     CASE_ID=$1
