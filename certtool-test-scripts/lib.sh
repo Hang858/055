@@ -8,6 +8,8 @@ CERTTOOL_CONFIG_DIR=${CERTTOOL_CONFIG_DIR:-$PACKAGE_ROOT/config}
 CERTTOOL_DATA_DIR=${CERTTOOL_DATA_DIR:-$PACKAGE_ROOT/data}
 CERTTOOL_RESULTS_DIR=${CERTTOOL_RESULTS_DIR:-$PACKAGE_ROOT/results/manual-$(date +%Y%m%d-%H%M%S)-$$}
 
+trace_cmd() { [ "${CERTTOOL_TRACE:-0}" = 1 ] && printf '\n$ %s\n' "$*"; }
+
 init_case() {
     CASE_ID=$1
     CASE_DIR=$CERTTOOL_RESULTS_DIR/$CASE_ID
@@ -58,8 +60,11 @@ PY
 }
 
 case_run() {
+    trace_cmd "$CERTTOOL_BIN check -config $CONFIG_FILE"
     "$CERTTOOL_BIN" check -config "$CONFIG_FILE" > "$CASE_DIR/$(basename "$CONFIG_FILE" .json).check.json"
+    trace_cmd "$CERTTOOL_BIN generate -config $CONFIG_FILE"
     "$CERTTOOL_BIN" generate -config "$CONFIG_FILE" > "$CASE_DIR/$(basename "$CONFIG_FILE" .json).generate.json"
+    trace_cmd "$CERTTOOL_BIN verify -config $CONFIG_FILE"
     "$CERTTOOL_BIN" verify -config "$CONFIG_FILE" > "$CASE_DIR/$(basename "$CONFIG_FILE" .json).verify.json"
     python3 - "$CASE_DIR/$(basename "$CONFIG_FILE" .json).verify.json" <<'PY'
 import json,sys
