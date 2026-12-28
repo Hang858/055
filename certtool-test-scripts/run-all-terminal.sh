@@ -104,8 +104,14 @@ run_supp_1_20() {
     chain=$(grep -m1 '^cert_chain=' "$summary_file" | cut -d= -f2-)
     oid=$(grep -m1 '^end1024_oid=' "$summary_file" | cut -d= -f2-)
     verify=$(grep -m1 '^verify=' "$summary_file" | cut -d= -f2-)
-    local summary="证书链: ${chain:-root(ML-DSA-44) -> intermediate(ML-DSA-44) -> user(END-1024)}
-关键参数: END-1024 公钥 1027B；KEM 密文 832B；共享秘密 32B；500 次封装/解封装一致
+    local summary="执行: check -> generate -> verify
+$ .build/pqc-certtool check -config examples/end-1024.json
+$ .build/pqc-certtool generate -config examples/end-1024.json
+$ .build/pqc-certtool verify -config examples/end-1024.json
+证书链: ${chain:-root(ML-DSA-44) -> intermediate(ML-DSA-44) -> user(END-1024)}
+证书明细: root(ML-DSA-44) / intermediate(ML-DSA-44) / user(END-1024)
+关键参数: END-1024 公钥 1027B；KEM 密文 832B；共享秘密 32B
+往返测试: 500 次封装/解封装共享秘密一致
 OID: ${oid:-1.3.6.1.4.1.54321.32.1}；verify=${verify:-true}"
     PASS=$((PASS + 1))
     say "[$id] PASS"

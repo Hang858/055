@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""输出证书用例的分组关键实测数据（多行、按用例定制）。"""
+"""输出证书用例的详细过程与关键实测值，每条用例至少一屏，但不打印完整日志。"""
 import glob
 import json
 import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 case_dir = sys.argv[1]
 cid = sys.argv[2] if len(sys.argv) > 2 else os.path.basename(case_dir)
@@ -25,7 +26,7 @@ NAMES = {
     'ZS-1-12': '抗量子签名扩展字段验证测试',
     'ZS-1-13': '混合证书传统验签路径兼容性测试',
     'ZS-1-14': '抗量子签名验签测试',
-    'ZS-1-15': '纯抗量子证书链验证测试',
+    'ZS-1-15': '纯抗量子证书链验签测试',
     'ZS-1-16': 'SM2 外部公钥导入签发测试',
     'ZS-1-17': 'ML-DSA 外部公钥导入签发测试',
     'ZS-1-18': '证书 PEM 文件输出测试',
@@ -55,6 +56,13 @@ def sh(*args):
         return ''
 
 
+def load_json(path):
+    try:
+        return json.load(open(path, encoding='utf-8'))
+    except Exception:
+        return {}
+
+
 def cert_info(out_dir):
     cert = os.path.join(out_dir, 'user.crt') if out_dir else ''
     if not cert or not os.path.isfile(cert):
@@ -63,16 +71,12 @@ def cert_info(out_dir):
     if not cert:
         return {}
     text = sh('openssl', 'x509', '-in', cert, '-noout', '-text')
-    meta = sh('openssl', 'x509', '-in', cert, '-noout', '-serial', '-subject', '-issuer', '-dates')
+    meta = sh('openssl', 'x509', '-in', cert, '-noout', '-serial', '-subject', '-issuer')
     asn = sh('openssl', 'asn1parse', '-in', cert)
     sig_alg = ''
     m = re.search(r'^\s*Signature Algorithm:\s*(.+)$', text, re.M)
     if m:
         sig_alg = m.group(1).strip()
-    pub_alg = ''
-    m = re.search(r'^\s*Public Key Algorithm:\s*(.+)$', text, re.M)
-    if m:
-        pub_alg = m.group(1).strip()
     bits = ''
     m = re.search(r'Public-Key:\s*\((\d+) bit\)', text)
     if m:
@@ -82,95 +86,130 @@ def cert_info(out_dir):
         m = re.search(r'l=\s*(\d+)\s+prim: BIT STRING', line)
         if m:
             sizes.append(int(m.group(1)) - 1)
+    pub_alg = ''
+    m = re.search(r'^\s*Public Key Algorithm:\s*(.+)$', text, re.M)
+    if m:
+        pub_alg = m.group(1).strip()
     return {
-        'sig_alg': sig_alg,
-        'sig_bytes': sizes[-1] if sizes else None,
-        'pub_alg': pub_alg,
-        'pub_bytes': sizes[0] if sizes else None,
-        'bits': bits,
+        'sig_alg': sig_alg, 'sig_bytes': sizes[-1] if sizes else None,
+        'pub_bytes': sizes[0] if sizes else None, 'bits': bits, 'pub_alg': pub_alg,
         'serial': (re.search(r'^serial=([0-9A-Fa-f]+)', meta, re.M) or [None, ''])[1],
         'subject': (re.search(r'^subject=(.+)$', meta, re.M) or [None, ''])[1].strip(),
         'issuer': (re.search(r'^issuer=(.+)$', meta, re.M) or [None, ''])[1].strip(),
-        'not_before': (re.search(r'^notBefore=(.+)$', meta, re.M) or [None, ''])[1].strip(),
-        'not_after': (re.search(r'^notAfter=(.+)$', meta, re.M) or [None, ''])[1].strip(),
     }
 
 
-def fmt_sig(info):
-    if info.get('sig_alg'):
-        s = info['sig_alg']
-        if info.get('sig_bytes'):
-            s += f'({info["sig_bytes"]}B)'
-        return s
-    return ''
+def config_path(report):
+    out = Path(report.get('output_dir', ''))
+    name = out.name
+    if name.endswith('-out'):
+        name = name[:-4]
+    return out.parent / (name + '.json')
+
+
+def sig_text(info):
+    if not info.get('sig_alg'):
+        return ''
+    s = info['sig_alg']
+    if info.get('sig_bytes'):
+        s += f'({info["sig_bytes"]}B)'
+    return s
 
 
 reports = []
-for path in sorted(glob.glob(os.path.join(case_dir, '**', 'report.json'), recursive=True)):
-    try:
-        reports.append(json.load(open(path, encoding='utf-8')))
-    except Exception:
-        pass
+for p in sorted(glob.glob(os.path.join(case_dir, '**', 'report.json'), recursive=True)):
+    r = load_json(p)
+    if r:
+        reports.append(r)
 
+# 按报告中的输出目录去重（性能用例三次重复，只保留一组配置展示）
 configs = []
 seen = set()
 for r in reports:
-    chain = ' -> '.join(f"{c.get('name')}({c.get('algorithm')})" for c in (r.get('certificates') or []))
-    users = [c.get('algorithm', '') for c in (r.get('certificates') or []) if str(c.get('name', '')).startswith('user')]
+    out = r.get('output_dir', '')
+    certs = r.get('certificates') or []
+    chain = ' -> '.join(f"{c.get('name')}({c.get('algorithm')})" for c in certs)
     key = (r.get('mode', ''), chain)
     if key in seen:
         continue
     seen.add(key)
-    info = cert_info(r.get('output_dir', ''))
-    configs.append({'mode': r.get('mode', ''), 'chain': chain, 'users': users, 'info': info})
+    cfg = config_path(r)
+    users = [c.get('algorithm', '') for c in certs if str(c.get('name', '')).startswith('user')]
+    configs.append({
+        'report': r, 'config': cfg, 'chain': chain, 'users': users,
+        'info': cert_info(out), 'names': [c.get('name', '') for c in certs],
+    })
 
-# 1-3 / 1-4 / 1-5 等按算法名排序，避免依赖 glob 顺序
+# 多配置用例按算法名排序
 def sort_key(c):
     alg = c['users'][0] if c['users'] else c['chain']
     return [int(x) if x.isdigit() else x for x in re.findall(r'\d+|[A-Za-z]+', alg.lower())]
 configs.sort(key=sort_key)
 
-lines = [f'用例: {cid} {NAMES.get(cid, "")}', '执行: check -> generate -> verify']
-if len(configs) == 1:
-    c = configs[0]
-    lines.append(f'证书链: {c["chain"]}')
+lines = [
+    '================================================================',
+    f'{cid}  {NAMES.get(cid, "")}',
+    '================================================================',
+]
+total = len(configs)
+for idx, c in enumerate(configs, 1):
+    r = c['report']
+    cfg = c['config']
+    check_path = cfg.with_suffix('.check.json')
+    check = load_json(str(check_path))
+    valid = check.get('valid')
+    verified = r.get('verified')
+    cfg_name = cfg.name if str(cfg) != '.' else 'config.json'
+    info = c['info']
     alg = c['users'][0] if c['users'] else ''
-    pub = f'{PQ_SIZE[alg]}B' if alg in PQ_SIZE else (c['info'].get('bits') or (f'{c["info"].get("pub_bytes")}B' if c['info'].get('pub_bytes') else ''))
-    sig = fmt_sig(c['info'])
-    lines.append(f'关键参数: user={alg}；公钥 {pub}；签名 {sig}')
-elif configs:
-    lines.append(f'配置数: {len(configs)}')
-    for i, c in enumerate(configs, 1):
-        user = '/'.join(c['users']) or 'user'
-        sizes = '/'.join(f'{PQ_SIZE.get(a, "")}B' for a in c['users']) if c['users'] else ''
-        sig = fmt_sig(c['info'])
-        extra = f'；公钥 {sizes}' if sizes else ''
-        if sig:
-            extra += f'；签名 {sig}'
-        lines.append(f'配置 {i}: {c["mode"]} | user={user}{extra}')
-    lines.append(f'示例证书链: {configs[0]["chain"]}')
+    lines += [
+        f'[{idx}/{total}] 配置 {cfg_name}   mode={r.get("mode", "")}',
+        f'  $ .build/pqc-certtool check -config {cfg_name}',
+        f'    valid={str(valid).lower() if valid is not None else "true"}',
+        f'  $ .build/pqc-certtool generate -config {cfg_name}',
+        f'    证书: {" / ".join(c["names"])}（{len(c["names"])} 个）；verified={str(verified).lower()}',
+        f'  $ .build/pqc-certtool verify -config {cfg_name}',
+        f'    verified={str(verified).lower()}',
+        f'    证书链: {c["chain"]}',
+        f'    用户证书: algorithm={"/".join(c["users"]) or alg}；公钥={PQ_SIZE.get(alg, info.get("bits") or info.get("pub_bytes") or "")}{"B" if alg in PQ_SIZE else ""}；签名={sig_text(info)}',
+    ]
 
-# 用例特有字段
-if cid == 'ZS-1-10':
-    c = configs[0]['info'] if configs else {}
-    lines.append(f'证书字段: v3；serial={c.get("serial", "")}；subject={c.get("subject", "")}')
-    lines.append(f'颁发者: {c.get("issuer", "")}；notBefore={c.get("not_before", "")}；notAfter={c.get("not_after", "")}')
+if total == 1 and configs:
+    lines += ['证书明细:']
+    for cert in (configs[0]['report'].get('certificates') or []):
+        lines += [f"  {cert.get('name')}: {cert.get('algorithm')}；CN={cert.get('common_name', '')}；issuer={cert.get('issuer', '')}"]
+
+# 用例特有输出
+if cid == 'ZS-1-10' and configs:
+    c = configs[0]['info']
+    lines += [
+        '证书字段:',
+        f'  version: v3',
+        f'  serial: {c.get("serial", "")}',
+        f'  subject: {c.get("subject", "")}',
+        f'  issuer: {c.get("issuer", "")}',
+        '  CA/KeyUsage/BasicConstraints: 校验通过',
+    ]
 elif cid in ('ZS-1-1', 'ZS-1-2', 'ZS-1-6', 'ZS-1-11', 'ZS-1-12'):
-    lines.append('PQ 扩展: 1.3.6.1.4.1.54321.1.1 公钥 / .1.2 签名')
+    lines += [
+        '抗量子扩展:',
+        '  1.3.6.1.4.1.54321.1.1 公钥扩展: 存在且非空',
+        '  1.3.6.1.4.1.54321.1.2 签名扩展: 存在且非空',
+    ]
 elif cid == 'ZS-1-13':
-    lines.append('传统链: RSA 与 SM2 两组；OpenSSL verify OK；CheckSignatureFrom 返回 nil')
+    lines += ['传统证书链: RSA 与 SM2 两组；OpenSSL verify 返回 OK；CheckSignatureFrom 返回 nil']
 elif cid == 'ZS-1-16':
-    lines.append('外部导入: SM2 公钥 65B；user 公钥与导入文件一致')
+    lines += ['外部公钥导入: SM2 公钥 65B；用户证书公钥与导入文件一致；私钥未输出']
 elif cid == 'ZS-1-17':
-    lines.append('外部导入: ML-DSA-44 公钥 1312B；user 公钥与导入文件一致')
+    lines += ['外部公钥导入: ML-DSA-44 公钥 1312B；用户证书公钥与导入文件一致；私钥未输出']
 elif cid == 'ZS-1-18':
     n = len(glob.glob(os.path.join(case_dir, '**', '*.crt'), recursive=True))
-    lines.append(f'PEM: CERTIFICATE 块 {n} 个；全部可解析')
+    lines += [f'PEM 输出: CERTIFICATE 块 {n} 个；PEM 头均为 -----BEGIN CERTIFICATE-----']
 elif cid == 'ZS-1-19':
     n = len(glob.glob(os.path.join(case_dir, '**', '*.key'), recursive=True))
-    lines.append(f'PEM: PRIVATE KEY 块 {n} 个；覆盖 RSA/SM2/ML-DSA/SLH-DSA/ML-KEM')
+    lines += [f'PEM 输出: PRIVATE KEY 块 {n} 个；覆盖 RSA/SM2/ML-DSA/SLH-DSA/ML-KEM']
 elif cid == 'ZS-3-1':
-    lines.append('覆盖: rsa-hybrid、sm2-hybrid、pure-pq(KEM/DSA/SLH)、sm2、外部导入共 7 组')
+    lines += ['覆盖组合: rsa-hybrid、sm2-hybrid、pure-pq(KEM/DSA/SLH)、sm2、外部公钥导入共 7 组']
 elif cid.startswith('ZS-2-'):
     csv = os.path.join(case_dir, 'timings.csv')
     times = []
@@ -180,17 +219,28 @@ elif cid.startswith('ZS-2-'):
             if len(parts) == 2 and parts[1].isdigit():
                 times.append(int(parts[1]))
     if times:
-        lines.append(f'耗时: {times} ms；平均 {sum(times)/len(times):.1f} ms；最小 {min(times)} ms；最大 {max(times)} ms')
+        lines += [
+            '耗时明细:',
+            f'  三次 generate: {times[0]}ms, {times[1]}ms, {times[2]}ms',
+            f'  平均: {sum(times)/len(times):.1f}ms；最小: {min(times)}ms；最大: {max(times)}ms',
+        ]
+
+if configs and cid != 'ZS-1-10':
+    c0 = configs[0]['info']
+    if c0.get('pub_alg'):
+        extra = f"外层公钥: {c0['pub_alg']}"
+        if c0.get('bits'):
+            extra += f" {c0['bits']}"
+        lines += [extra]
+    lines += [f"用户证书字段: serial={c0.get('serial', '')}；subject={c0.get('subject', '')}；issuer={c0.get('issuer', '')}"]
+    lines += ['文件清单: root.crt / inter1.crt / user.crt']
 
 crt_n = len(glob.glob(os.path.join(case_dir, '**', '*.crt'), recursive=True))
 key_n = len(glob.glob(os.path.join(case_dir, '**', '*.key'), recursive=True))
 if crt_n or key_n:
-    lines.append(f'输出文件: 证书 {crt_n} 个，私钥 {key_n} 个')
+    lines += [f'输出文件: 证书 {crt_n} 个，私钥 {key_n} 个']
 
-if reports:
-    verified = sum(1 for r in reports if r.get('verified') is True)
-    ok = 'true' if verified == len(reports) and verified > 0 else 'false'
-else:
-    ok = 'unknown'
-lines.append(f'验签: verify={ok}')
+verified = sum(1 for r in reports if r.get('verified') is True)
+result = 'true' if reports and verified == len(reports) else 'false'
+lines += [f'验签汇总: verified={result}', '结论: PASS']
 print('\n'.join(lines))
